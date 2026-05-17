@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard IoT | Sensado Ambiental</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        /* Variables de color formales y modernas */
+        :root {
+            --primary-color: #0f172a; /* Azul noche profundo */
+            --accent-color: #3b82f6; /* Azul brillante */
+            --bg-color: #f8fafc; /* Gris muy claro */
+            --card-bg: #ffffff;
+            --text-main: #334155;
+            --text-muted: #64748b;
+            --temp-color: #ef4444; /* Rojo suave */
+            --hum-color: #0ea5e9; /* Celeste */
+            --border-color: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+
+        /* --- BARRA DE NAVEGACIÓN SUPERIOR --- */
+        .navbar {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1000;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+        }
+
+        .menu-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            margin-right: 15px;
+            padding: 0;
+        }
+
+        .navbar h1 {
+            margin: 0;
+            font-size: 1.2rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        /* --- MENÚ LATERAL (SIDEBAR) --- */
+        .sidebar {
+            height: 100%;
+            width: 260px;
+            position: fixed;
+            top: 0;
+            left: -260px; /* Oculto por defecto */
+            background-color: var(--card-bg);
+            box-shadow: 2px 0 15px rgba(0,0,0,0.05);
+            transition: 0.3s ease;
+            z-index: 1001;
+            padding-top: 60px;
+        }
+
+        .sidebar.active {
+            left: 0;
+        }
+
+        .sidebar a {
+            padding: 15px 25px;
+            text-decoration: none;
+            font-size: 1.1rem;
+            color: var(--text-main);
+            display: block;
+            border-bottom: 1px solid var(--border-color);
+            transition: 0.2s;
+            cursor: pointer;
+        }
+
+        .sidebar a:hover {
+            background-color: var(--bg-color);
+            color: var(--accent-color);
+            padding-left: 30px; /* Efecto moderno al pasar el mouse */
+        }
+
+        /* Fondo oscuro al abrir el menú */
+        .overlay {
+            position: fixed;
+            display: none;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 999;
+        }
+
+        .overlay.active {
+            display: block;
+        }
+
+        /* --- CONTENIDO PRINCIPAL --- */
+        .main-content {
+            margin-top: 70px;
+            padding: 20px;
+            max-width: 1000px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .page {
+            display: none; /* Oculta todas las páginas por defecto */
+            animation: fadeIn 0.4s;
+        }
+
+        .page.active {
+            display: block; /* Muestra solo la activa */
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- TARJETAS (CARDS) --- */
+        .card {
+            background: var(--card-bg);
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+            border: 1px solid var(--border-color);
+        }
+
+        .card h2 {
+            margin-top: 0;
+            color: var(--primary-color);
+            font-size: 1.1rem;
+            border-bottom: 2px solid var(--bg-color);
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+
+        /* --- GRID PARA DASHBOARD --- */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .data-display {
+            text-align: center;
+        }
+
+        .valor { font-size: 3rem; font-weight: 700; margin: 10px 0; }
+        .temp { color: var(--temp-color); }
+        .hum { color: var(--hum-color); }
+        .timestamp { text-align: center; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 20px; }
+
+        /* --- FORMULARIOS (Deshabilitados) --- */
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 15px;
+        }
+        .input-group label { font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; color: var(--text-muted); }
+        .input-row { display: flex; gap: 10px; }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: var(--bg-color);
+            color: var(--text-muted);
+            text-align: center;
+            font-family: inherit;
+        }
+        button.btn-disabled {
+            width: 100%;
+            padding: 12px;
+            background: var(--border-color);
+            color: var(--text-muted);
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: not-allowed;
+            margin-top: 10px;
+        }
+
+        /* --- SECCIONES DE TEXTO (Proyecto y Contacto) --- */
+        .text-content p { line-height: 1.6; margin-bottom: 15px; }
+        .profile-card {
+            border-left: 4px solid var(--accent-color);
+            padding-left: 15px;
+            margin-bottom: 20px;
+            background: var(--bg-color);
+            padding: 15px;
+            border-radius: 0 8px 8px 0;
+        }
+        .profile-name { font-weight: 700; font-size: 1.1rem; color: var(--primary-color); margin: 0 0 5px 0;}
+        .profile-role { font-size: 0.9rem; color: var(--text-muted); margin: 0; }
+
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <button class="menu-btn" onclick="toggleMenu()">&#9776;</button>
+        <h1>Monitoreo IoT</h1>
+    </nav>
+
+    <div class="overlay" id="overlay" onclick="toggleMenu()"></div>
+    <aside class="sidebar" id="sidebar">
+        <a onclick="navigateTo('home')">📊 Panel Principal</a>
+        <a onclick="navigateTo('behind-scenes')">⚙️ Informacion del proyecto</a>
+        <a onclick="navigateTo('contact')">👥 Equipo / Contacto</a>
+    </aside>
+
+    <main class="main-content">
+
+        <section id="home" class="page active">
+            <div class="timestamp" id="timestamp">Sincronizando telemetría...</div>
+            
+            <div class="dashboard-grid">
+                <div class="card data-display">
+                    <h2>Temperatura</h2>
+                    <div class="valor temp" id="valorTemp">-- °C</div>
+                    <p style="color: var(--text-muted); font-size: 0.9rem; margin:0;">Sensor DHT11</p>
+                </div>
+
+                <div class="card data-display">
+                    <h2>Humedad Relativa</h2>
+                    <div class="valor hum" id="valorHum">-- %</div>
+                    <p style="color: var(--text-muted); font-size: 0.9rem; margin:0;">Sensor DHT11</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Parámetros de Seguridad (Modo Demostración)</h2>
+                <div class="dashboard-grid">
+                    <div class="input-group">
+                        <label>Umbrales de Temperatura (°C)</label>
+                        <div class="input-row">
+                            <input type="text" value="10.0" disabled title="Mínima">
+                            <input type="text" value="30.0" disabled title="Máxima">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label>Umbrales de Humedad (%)</label>
+                        <div class="input-row">
+                            <input type="text" value="20.0" disabled title="Mínima">
+                            <input type="text" value="80.0" disabled title="Máxima">
+                        </div>
+                    </div>
+                </div>
+                <button class="btn-disabled">ACTUALIZAR HARDWARE</button>
+                <p style="font-size: 0.8rem; color: var(--text-muted); text-align: center; margin-top: 15px;">
+                    * Por motivos de seguridad durante la presentación, la escritura hacia el microcontrolador se encuentra deshabilitada.
+                </p>
+            </div>
+        </section>
+
+        <section id="behind-scenes" class="page text-content">
+            <div class="card">
+                <h2>Arquitectura del Proyecto</h2>
+                <p>Este sistema representa la evolución de un proyecto local hacia una verdadera arquitectura de <strong>Internet de las Cosas (IoT)</strong>.</p>
+                
+                <h3>1. Hardware (Edge)</h3>
+                <p>El núcleo del sistema es un microcontrolador <strong>ESP32</strong> programado en entorno C++. Este dispositivo se encarga de recolectar constantemente los datos del ambiente mediante un sensor DHT11 y gestionar las alarmas físicas (Buzzer y LED) de forma autónoma.</p>
+                
+                <h3>2. Backend (Cloud)</h3>
+                <p>Para lograr la conectividad global y abandonar la dependencia de una red local, el ESP32 transmite la telemetría a través de Wi-Fi hacia <strong>Firebase Realtime Database</strong> de Google. Esto asegura latencias mínimas y un almacenamiento robusto de los datos.</p>
+                
+                <h3>3. Frontend (Web)</h3>
+                <p>Esta interfaz fue desarrollada utilizando tecnologías web estándar (HTML5, CSS3, JavaScript) e interactúa directamente con los servidores de Firebase. Al estar diseñada como una <i>Single Page Application (SPA)</i> responsiva, permite a cualquier usuario monitorear el entorno en tiempo real escaneando un código QR desde cualquier dispositivo móvil, sin importar en qué parte del mundo se encuentre.</p>
+            </div>
+        </section>
+
+        <section id="contact" class="page text-content">
+            <div class="card">
+                <h2>Desarrollo del proyecto</h2>
+                <p>Este proyecto de Sensado Ambiental IoT fue diseñado y desarrollado por el estudiante de 4to año en Ingenieria en Electronica. El cual pudo desarrollar el proyecto gracias a los conocimientos adquiridos durante la carrera.</p>
+                
+                <div class="dashboard-grid" style="margin-top: 30px;">
+
+                    <div class="profile-card">
+                        <p class="profile-name">Desarrollador: Juan Cruz Sendra</p>
+                        <p class="profile-role">Estudiante de 4to año de ingenieria electronica</p>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 10px;">Contacto: juan.sendra@alumnos.frm.utn.edu.ar</p>
+                    </div>
+
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Laboratorio general de electronica</h2>
+                <p>El proyecto fue auspiciado y llevado a cabo gracias el Laboratorio general de electronica en la Universidad Tecnologica Nacional, Facultad Regional Mendoza (UTN FRM).</p>
+
+                <div class="dashboard-grid" style="margin-top: 30px">
+                    
+                    <div class="profile-card">
+                        <p class="profile-name">Jefe de laboratorio: Edgardo Franco</p>
+                        <p class="profile-role">Ingeniero en electronica</p>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 10px;">Contacto: edgardo.franco@docentes.frm.utn.edu.ar</p>
+                    </div>
+
+                    <div class="profile-card">
+                        <p class="profile-name">Encargado de laboratorio: Edgardo Valentino Montivero</p>
+                        <p class="profile-role">Tecnico en electronica</p>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 10px;">Contacto: edgardo.montivero@docentes.frm.utn.edu.ar</p>
+                    </div>
+
+                    <div class="profile-card">
+                        <p class="profile-name">Encargada de laboratorio: Bianca Guatini</p>
+                        <p class="profile-role">Tecnica en electronica</p>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 10px;">Contacto: bianca.guatini@docentes.frm.utn.edu.ar</p>
+                    </div>  
+
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- 1. LÓGICA DE NAVEGACIÓN (MENÚ) ---
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('overlay');
+
+        function toggleMenu() {
+            sidebar.classList.toggle('active');
+            overlay.classList.toggle('active');
+        }
+
+        function navigateTo(pageId) {
+            // Ocultar todas las páginas
+            document.querySelectorAll('.page').forEach(page => {
+                page.classList.remove('active');
+            });
+            // Mostrar la página solicitada
+            document.getElementById(pageId).classList.add('active');
+            // Cerrar el menú
+            toggleMenu();
+            // Desplazarse hacia arriba
+            window.scrollTo(0,0);
+        }
+
+        // --- 2. CONFIGURACIÓN DE FIREBASE ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyB1E9tnIy-PPIKIUq4-0xCDDEDIePBVCI8", 
+            databaseURL: "https://sensadoambiental-iot-default-rtdb.firebaseio.com", 
+            projectId: "sensadoambiental-iot" 
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // --- 3. LECTURA DE DATOS EN TIEMPO REAL ---
+        database.ref('sensores/temperatura').on('value', (snapshot) => {
+            const temp = snapshot.val();
+            if (temp !== null) {
+                document.getElementById('valorTemp').innerText = temp.toFixed(1) + ' °C';
+                actualizarTimestamp();
+            }
+        });
+
+        database.ref('sensores/humedad').on('value', (snapshot) => {
+            const hum = snapshot.val();
+            if (hum !== null) {
+                document.getElementById('valorHum').innerText = hum.toFixed(1) + ' %';
+            }
+        });
+
+        function actualizarTimestamp() {
+            const ahora = new Date();
+            document.getElementById('timestamp').innerText = "Última actualización: " + ahora.toLocaleTimeString();
+        }
+    </script>
+</body>
+</html>
